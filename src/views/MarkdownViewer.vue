@@ -14,7 +14,7 @@ const selectedTableId = ref<string | null>(null)
 const selectedFieldId = ref<string | null>(null)
 const selectedRecordId = ref<string | null>(null)
 
-const currentTable = ref<ITable | null>(null)
+const currentTable = shallowRef<ITable | null>(null)
 const cellContent = ref('')
 const renderedHtml = ref('')
 const showRaw = ref(false)
@@ -128,9 +128,9 @@ async function onTableChange(tableId: string) {
   try {
     // 优先用 getTableById，兼容性更好
     try {
-      currentTable.value = await (bitable.base as any).getTableById(tableId)
+      currentTable.value = markRaw(await (bitable.base as any).getTableById(tableId))
     } catch {
-      currentTable.value = await bitable.base.getTable(tableId)
+      currentTable.value = markRaw(await bitable.base.getTable(tableId))
     }
     if (!currentTable.value) {
       hasError.value = true
@@ -200,6 +200,8 @@ async function loadCellContent() {
   try {
     // 验证记录与字段是否存在（同时拉取列表进行二次确认）
     let recOk = true, fieldOk = true
+    const selectionForView = await getCurrentSelection().catch(() => null)
+    const viewId = (selectionForView as any)?.viewId
     try { await ((currentTable.value as any).getRecord?.(selectedRecordId.value) ?? (currentTable.value as any).getRecordById?.(selectedRecordId.value)) } catch { recOk = false }
     try { await (currentTable.value as any).getFieldMetaById?.(selectedFieldId.value) } catch { fieldOk = false }
 
@@ -302,7 +304,7 @@ async function loadCellContent() {
 
     // 方法 7：getRecords 批量读取并从 fields 映射提取
     try {
-      const resp: any = await (currentTable.value as any).getRecords?.({ pageSize: 5000, viewId: sel?.viewId })
+      const resp: any = await (currentTable.value as any).getRecords?.({ pageSize: 5000, viewId })
       const list = resp?.records || []
       const rec = list.find((r: any) => r?.recordId === selectedRecordId.value)
       const raw = rec?.fields?.[selectedFieldId.value]
@@ -379,7 +381,7 @@ async function rebindTableFromSelection(sel: any) {
   try {
     if (sel?.tableId) {
       try {
-        currentTable.value = await bitable.base.getTable(sel.tableId)
+        currentTable.value = markRaw(await bitable.base.getTable(sel.tableId))
         selectedTableId.value = sel.tableId
         rebound = 'byId'
       } catch (e) {
@@ -387,7 +389,7 @@ async function rebindTableFromSelection(sel: any) {
       }
     }
     if (!currentTable.value) {
-      currentTable.value = await bitable.base.getActiveTable()
+      currentTable.value = markRaw(await bitable.base.getActiveTable())
       rebound = currentTable.value ? 'active' : 'none'
     }
   } catch {}
