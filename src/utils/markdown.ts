@@ -35,6 +35,8 @@ function preprocess(content: string): string {
   s = s.replace(/<\s*br\s*\/?\s*>/gi, '\n')
   // 4) 修复已存在的 ** 标记被重复处理的问题（避免 ****text****）
   s = s.replace(/\*{3,}/g, '**')
+  // 5) 统一将 **...** 显式转为 <strong>...></strong>，规避边界解析差异
+  s = s.replace(/\*\*(.+?)\*\*/gs, '<strong>$1</strong>')
   return s
 }
 
