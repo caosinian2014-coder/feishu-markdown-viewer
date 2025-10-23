@@ -26,6 +26,13 @@ const debugLine = ref('')
 // 多方法探测结果
 interface ProbeResult { method: string; ok: boolean; text?: string; textLen: number; rawType?: string; error?: string }
 const probeResults = ref<ProbeResult[]>([])
+
+// 元信息诊断
+const fieldCount = ref<number | null>(null)
+const hasFieldId = ref<boolean | null>(null)
+const recordCount = ref<number | null>(null)
+const hasRecordId = ref<boolean | null>(null)
+
 // 构建时间（vite 在编译时注入）
  
 const buildTime = __BUILD_TIME__ as string
@@ -183,10 +190,22 @@ async function loadCellContent() {
   loading.value = true
   probeResults.value = []
   try {
-    // 验证记录与字段是否存在
+    // 验证记录与字段是否存在（同时拉取列表进行二次确认）
     let recOk = true, fieldOk = true
     try { await ((currentTable.value as any).getRecord?.(selectedRecordId.value) ?? (currentTable.value as any).getRecordById?.(selectedRecordId.value)) } catch { recOk = false }
     try { await (currentTable.value as any).getFieldMetaById?.(selectedFieldId.value) } catch { fieldOk = false }
+
+    try {
+      const metas = await currentTable.value.getFieldMetaList()
+      fieldCount.value = metas?.length ?? 0
+      hasFieldId.value = !!metas?.some(m => m.id === selectedFieldId.value)
+    } catch { fieldCount.value = null; hasFieldId.value = null }
+    try {
+      const ids = await currentTable.value.getRecordIdList()
+      recordCount.value = ids?.length ?? 0
+      hasRecordId.value = !!ids?.includes(selectedRecordId.value)
+    } catch { recordCount.value = null; hasRecordId.value = null }
+
     debugLine.value = `fetching: r=${selectedRecordId.value}, f=${selectedFieldId.value}, recOk=${recOk}, fieldOk=${fieldOk}`
 
     // 方法 1：table.getCellValue(fieldId, recordId)
@@ -204,6 +223,23 @@ async function loadCellContent() {
       probeResults.value.push({ method: 'table.getCellString(fieldId, recordId)', ok: !!s, text: s || '', textLen: s?.length || 0, rawType: 'string' })
     } catch (e: any) {
       probeResults.value.push({ method: 'table.getCellString(fieldId, recordId)', ok: false, textLen: 0, error: String(e) })
+    }
+
+    // 方法 2b：table.getCellValue(recordId, fieldId)（逆序探测，仅用于诊断）
+    try {
+      const rawSwap = await (currentTable.value as any).getCellValue?.(selectedRecordId.value, selectedFieldId.value)
+      const textSwap = extractTextFromCell(rawSwap)
+      probeResults.value.push({ method: 'table.getCellValue(recordId, fieldId) [swap]', ok: !!textSwap, text: textSwap, textLen: textSwap?.length || 0, rawType: rawSummary(rawSwap) })
+    } catch (e: any) {
+      probeResults.value.push({ method: 'table.getCellValue(recordId, fieldId) [swap]', ok: false, textLen: 0, error: String(e) })
+    }
+
+    // 方法 2c：table.getCellString(recordId, fieldId)（逆序探测，仅用于诊断）
+    try {
+      const sSwap = await (currentTable.value as any).getCellString?.(selectedRecordId.value, selectedFieldId.value)
+      probeResults.value.push({ method: 'table.getCellString(recordId, fieldId) [swap]', ok: !!sSwap, text: sSwap || '', textLen: sSwap?.length || 0, rawType: 'string' })
+    } catch (e: any) {
+      probeResults.value.push({ method: 'table.getCellString(recordId, fieldId) [swap]', ok: false, textLen: 0, error: String(e) })
     }
 
     // 获取 field 对象
@@ -410,23 +446,27 @@ watch(selectedRecordId, () => {
 
         <!-- 多方法探测结果展示 -->
         <n-card size="small" :title="'调试：多种读取方法临时结果'">
-          <template v-if="probeResults.length">
-            <n-space vertical :size="8">
-              <div v-for="(r, idx) in probeResults" :key="idx" style="border-bottom:1px dashed #eee; padding-bottom:8px;">
-                <n-text strong>{{ r.method }}</n-text>
-                <div style="font-size:12px; color:#666; margin-top:4px;">
-                  <span>ok={{ r.ok ? 'true' : 'false' }}</span>
-                  <span style="margin-left:12px;">textLen={{ r.textLen }}</span>
-                  <span style="margin-left:12px;">raw={{ r.rawType || '-' }}</span>
+          <n-space vertical :size="8">
+            <n-text depth="3" style="font-size:12px;">字段: count={{ fieldCount ?? '-' }}, hasFieldId={{ hasFieldId === null ? '-' : hasFieldId }}</n-text>
+            <n-text depth="3" style="font-size:12px;">记录: count={{ recordCount ?? '-' }}, hasRecordId={{ hasRecordId === null ? '-' : hasRecordId }}</n-text>
+            <template v-if="probeResults.length">
+              <n-space vertical :size="8">
+                <div v-for="(r, idx) in probeResults" :key="idx" style="border-bottom:1px dashed #eee; padding-bottom:8px;">
+                  <n-text strong>{{ r.method }}</n-text>
+                  <div style="font-size:12px; color:#666; margin-top:4px;">
+                    <span>ok={{ r.ok ? 'true' : 'false' }}</span>
+                    <span style="margin-left:12px;">textLen={{ r.textLen }}</span>
+                    <span style="margin-left:12px;">raw={{ r.rawType || '-' }}</span>
+                  </div>
+                  <div v-if="r.error" style="color:#c00; font-size:12px;">err: {{ r.error }}</div>
+                  <div v-if="r.text" style="white-space:pre-wrap; font-size:12px; color:#333;">{{ short(r.text, 180) }}</div>
                 </div>
-                <div v-if="r.error" style="color:#c00; font-size:12px;">err: {{ r.error }}</div>
-                <div v-if="r.text" style="white-space:pre-wrap; font-size:12px; color:#333;">{{ short(r.text, 180) }}</div>
-              </div>
-            </n-space>
-          </template>
-          <template v-else>
-            <n-text depth="3" style="font-size:12px;">暂无结果</n-text>
-          </template>
+              </n-space>
+            </template>
+            <template v-else>
+              <n-text depth="3" style="font-size:12px;">暂无结果</n-text>
+            </template>
+          </n-space>
         </n-card>
       </n-space>
     </n-spin>
