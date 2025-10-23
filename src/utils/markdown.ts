@@ -23,11 +23,23 @@ export const md = new MarkdownIt({
 /**
  * 渲染 Markdown 文本为 HTML
  */
+function preprocess(content: string): string {
+  let s = content
+  // 1) 将自定义占位 <|标题|> 或 <｜标题｜> 转为 **标题**
+  s = s.replace(/<\s*[\|｜]\s*(.+?)\s*[\|｜]\s*>/g, '**$1**')
+  // 2) 将 <font ...>text</font> 转为 **text**
+  s = s.replace(/<\s*font[^>]*>(.*?)<\s*\/\s*font\s*>/gis, '**$1**')
+  // 3) 将 <br> 转为换行
+  s = s.replace(/<\s*br\s*\/?\s*>/gi, '\n')
+  return s
+}
+
 export function renderMarkdown(content: string): string {
   if (!content || typeof content !== 'string') {
     return ''
   }
-  return md.render(content)
+  const pre = preprocess(content)
+  return md.render(pre)
 }
 
 /**

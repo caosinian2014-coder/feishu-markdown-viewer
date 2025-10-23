@@ -424,8 +424,8 @@ watch(selectedRecordId, () => {
 
 .markdown-content {
   padding: 16px;
-  /* 响应式字体：小屏不至于过大，大屏保持适中 */
-  font-size: clamp(13px, 1.1vw + 10px, 15px);
+  /* 统一字号，避免大小不一 */
+  font-size: 14px;
   line-height: 1.8;
 }
 
@@ -434,26 +434,29 @@ watch(selectedRecordId, () => {
   padding: 16px;
   border-radius: 6px;
   overflow-x: auto;
-  /* 代码块字体略小且响应式 */
-  font-size: clamp(12px, 1vw + 8px, 14px);
+  font-size: 14px;
 }
 
 .markdown-content :deep(code) {
   font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
-  font-size: clamp(12px, 1vw + 8px, 14px);
+  font-size: 14px;
 }
 
 .markdown-content :deep(p) {
   margin: 8px 0;
 }
 
-/* 标题响应式，避免在大屏过大 */
-.markdown-content :deep(h1) { font-size: clamp(20px, 2.2vw, 28px); }
-.markdown-content :deep(h2) { font-size: clamp(18px, 2.0vw, 24px); }
-.markdown-content :deep(h3) { font-size: clamp(16px, 1.8vw, 20px); }
-.markdown-content :deep(h4) { font-size: clamp(15px, 1.6vw, 18px); }
-.markdown-content :deep(h5) { font-size: clamp(14px, 1.4vw, 16px); }
-.markdown-content :deep(h6) { font-size: clamp(13px, 1.2vw, 15px); }
+/* 标题与正文同字号，仅加粗并留白 */
+.markdown-content :deep(h1),
+.markdown-content :deep(h2),
+.markdown-content :deep(h3),
+.markdown-content :deep(h4),
+.markdown-content :deep(h5),
+.markdown-content :deep(h6) {
+  font-size: 1em;
+  margin: 18px 0 10px;
+  font-weight: 700;
+}
 
 .markdown-content :deep(h1),
 .markdown-content :deep(h2),
