@@ -22,13 +22,13 @@ export const md = new MarkdownIt({
 })
 
 /**
- * 渲染 Markdown 文本为 HTML
+ * 精简预览：对部分 HTML 进行简化预处理后再渲染
  */
-function preprocess(content: string): string {
+function preprocessLite(content: string): string {
   let s = content
   // 1) 将自定义占位 <|标题|> 或 <｜标题｜> 转为 **标题**
   s = s.replace(/<\s*[\|｜]\s*(.+?)\s*[\|｜]\s*>/g, '**$1**')
-  // 2) 将 <font ...>text</font> 转为 **text**（处理嵌套与不规范结构）
+  // 2) 将 <font ...>text</font> 简化为加粗文本，避免字号/颜色影响精简预览
   s = s.replace(/<\s*font[^>]*>(.*?)<\s*\/\s*font\s*>/gis, '**$1**')
   // 2b) 修复孤立的 </font> 标签
   s = s.replace(/<\s*\/\s*font\s*>/gi, '')
@@ -36,8 +36,6 @@ function preprocess(content: string): string {
   s = s.replace(/<\s*br\s*\/?\s*>/gi, '\n')
   // 4) 修复已存在的 ** 标记被重复处理的问题（避免 ****text****）
   s = s.replace(/\*{3,}/g, '**')
-  // 5) 统一将 **...** 显式转为 <strong>...></strong>，规避边界解析差异
-  s = s.replace(/\*\*(.+?)\*\*/gs, '<strong>$1</strong>')
   return s
 }
 
@@ -45,8 +43,16 @@ export function renderMarkdown(content: string): string {
   if (!content || typeof content !== 'string') {
     return ''
   }
-  const pre = preprocess(content)
+  const pre = preprocessLite(content)
   return md.render(pre)
+}
+
+/**
+ * 全功能预览：不对字体大小等样式做简化，直接渲染
+ */
+export function renderMarkdownFull(content: string): string {
+  if (!content || typeof content !== 'string') return ''
+  return md.render(content)
 }
 
 /**

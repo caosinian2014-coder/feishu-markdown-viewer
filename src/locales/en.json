@@ -15,7 +15,8 @@
     "copied": "Copied",
     "copyFailed": "Copy failed",
     "refresh": "Refresh",
-    "preview": "Preview",
+    "litePreview": "Lite Preview",
+    "fullPreview": "Full Preview",
     "rawContent": "Raw Content",
     "pleaseClickCell": "Please click a cell with content",
     "cellId": "Cell ID"
