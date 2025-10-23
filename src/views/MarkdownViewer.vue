@@ -46,31 +46,12 @@ let unbindRecordModify: (() => void) | null = null
 const baseId = ref<string | null>(null)
 const tableIdShown = ref<string | null>(null)
 
-const cellIdText = computed(() => {
-  const r = selectedRecordId.value || '-'
-  const f = selectedFieldId.value || '-'
-  return `${t('viewer.cellId')}: ${r} / ${f}`
-})
-
-const appLine = computed(() => `baseId=${baseId.value || '-'}  tableId=${tableIdShown.value || '-'}`)
-
-const short = (s: string, n = 200) => (s && s.length > n ? `${s.slice(0, n)}...` : s || '')
 const rawSummary = (v: any) => {
   if (v == null) return 'null'
   if (typeof v === 'string') return `string:${v.length}`
   if (Array.isArray(v)) return `array:${v.length}`
   return 'object'
 }
-
-// 诊断文本：判断“未获取值/获取但未显示/已获取并显示”
-const diagnosisText = computed(() => {
-  if (!probeResults.value.length) return '未检测'
-  const firstOk = probeResults.value.find(r => r.ok && r.textLen > 0)
-  if (firstOk) return `已获取并渲染（${firstOk.method}）`
-  const valueNonNull = probeResults.value.some(r => /getCellValue/.test(r.method) && r.rawType && r.rawType !== 'null')
-  if (valueNonNull) return '已获取原始值但未正确解析（请看下方 raw 类型与预览）'
-  return '未获取到任何值（可能是 fieldId/recordId 不匹配或权限/筛选导致）'
-})
 
 // 加载表格列表
 async function loadTables() {
@@ -319,7 +300,7 @@ async function rebindTableFromSelection(sel: any) {
         currentTable.value = markRaw(await bitable.base.getTable(sel.tableId))
         selectedTableId.value = sel.tableId
         rebound = 'byId'
-      } catch (e) {
+      } catch {
         // ignore
       }
     }
@@ -393,18 +374,11 @@ watch(selectedRecordId, () => {
         <!-- 控制面板 -->
         <n-card :title="titleText" size="small">
           <n-space vertical :size="12">
-            <!-- 当前单元格编号展示 -->
-            <n-text depth="3">{{ cellIdText }}</n-text>
-            <n-text depth="3" style="font-size:12px; color:#999;">{{ appLine }}</n-text>
-            <!-- 状态一行 -->
-            <n-text depth="3" style="font-size:12px; color:#999;">{{ debugLine }}</n-text>
-
             <n-space>
               <n-button type="primary" size="small" @click="refresh">{{ t('viewer.refresh') }}</n-button>
               <n-button size="small" @click="copyCode" :disabled="!cellContent">{{ t('viewer.copyCode') }}</n-button>
               <n-button size="small" @click="showRaw = !showRaw">{{ showRaw ? t('viewer.preview') : t('viewer.rawContent') }}</n-button>
             </n-space>
-            <n-text depth="3" style="font-size:12px; color:#4d90fe;">诊断：{{ diagnosisText }}</n-text>
           </n-space>
         </n-card>
         
@@ -420,30 +394,6 @@ watch(selectedRecordId, () => {
           />
         </n-card>
 
-        <!-- 多方法探测结果展示 -->
-        <n-card size="small" :title="'调试：多种读取方法临时结果'">
-          <n-space vertical :size="8">
-            <n-text depth="3" style="font-size:12px;">字段: count={{ fieldCount ?? '-' }}, hasFieldId={{ hasFieldId === null ? '-' : hasFieldId }}<span v-if="fieldMetaErr" style="color:#c00;"> ｜ err: {{ fieldMetaErr }}</span></n-text>
-            <n-text depth="3" style="font-size:12px;">记录: count={{ recordCount ?? '-' }}, hasRecordId={{ hasRecordId === null ? '-' : hasRecordId }}<span v-if="recordListErr" style="color:#c00;"> ｜ err: {{ recordListErr }}</span></n-text>
-            <template v-if="probeResults.length">
-              <n-space vertical :size="8">
-                <div v-for="(r, idx) in probeResults" :key="idx" style="border-bottom:1px dashed #eee; padding-bottom:8px;">
-                  <n-text strong>{{ r.method }}</n-text>
-                  <div style="font-size:12px; color:#666; margin-top:4px;">
-                    <span>ok={{ r.ok ? 'true' : 'false' }}</span>
-                    <span style="margin-left:12px;">textLen={{ r.textLen }}</span>
-                    <span style="margin-left:12px;">raw={{ r.rawType || '-' }}</span>
-                  </div>
-                  <div v-if="r.error" style="color:#c00; font-size:12px;">err: {{ r.error }}</div>
-                  <div v-if="r.text" style="white-space:pre-wrap; font-size:12px; color:#333;">{{ short(r.text, 180) }}</div>
-                </div>
-              </n-space>
-            </template>
-            <template v-else>
-              <n-text depth="3" style="font-size:12px;">暂无结果</n-text>
-            </template>
-          </n-space>
-        </n-card>
       </n-space>
     </n-spin>
   </div>
@@ -474,7 +424,8 @@ watch(selectedRecordId, () => {
 
 .markdown-content {
   padding: 16px;
-  font-size: 15px;
+  /* 响应式字体：小屏不至于过大，大屏保持适中 */
+  font-size: clamp(13px, 1.1vw + 10px, 15px);
   line-height: 1.8;
 }
 
@@ -483,16 +434,26 @@ watch(selectedRecordId, () => {
   padding: 16px;
   border-radius: 6px;
   overflow-x: auto;
+  /* 代码块字体略小且响应式 */
+  font-size: clamp(12px, 1vw + 8px, 14px);
 }
 
 .markdown-content :deep(code) {
   font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
-  font-size: 14px;
+  font-size: clamp(12px, 1vw + 8px, 14px);
 }
 
 .markdown-content :deep(p) {
   margin: 8px 0;
 }
+
+/* 标题响应式，避免在大屏过大 */
+.markdown-content :deep(h1) { font-size: clamp(20px, 2.2vw, 28px); }
+.markdown-content :deep(h2) { font-size: clamp(18px, 2.0vw, 24px); }
+.markdown-content :deep(h3) { font-size: clamp(16px, 1.8vw, 20px); }
+.markdown-content :deep(h4) { font-size: clamp(15px, 1.6vw, 18px); }
+.markdown-content :deep(h5) { font-size: clamp(14px, 1.4vw, 16px); }
+.markdown-content :deep(h6) { font-size: clamp(13px, 1.2vw, 15px); }
 
 .markdown-content :deep(h1),
 .markdown-content :deep(h2),
