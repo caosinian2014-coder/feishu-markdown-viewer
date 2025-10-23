@@ -168,6 +168,12 @@ async function resolveFieldIdForRecord(): Promise<string | null> {
 }
 
 async function loadCellContent() {
+  if (!currentTable.value) {
+    // 尝试强制按当前选择重绑表
+    const sel = await getCurrentSelection()
+    if (sel) await rebindTableFromSelection(sel)
+  }
+
   if (!currentTable.value || !selectedRecordId.value) {
     debugLine.value = `waiting: table=${!!currentTable.value}, record=${!!selectedRecordId.value}`
     return
@@ -351,16 +357,34 @@ async function ensureFeishuEnv(timeoutMs = 1500) {
   }
 }
 
+async function rebindTableFromSelection(sel: any) {
+  // 优先按 tableId 获取；失败时退回 activeTable
+  let rebound = 'none'
+  try {
+    if (sel?.tableId) {
+      try {
+        currentTable.value = await bitable.base.getTable(sel.tableId)
+        selectedTableId.value = sel.tableId
+        rebound = 'byId'
+      } catch (e) {
+        // ignore
+      }
+    }
+    if (!currentTable.value) {
+      currentTable.value = await bitable.base.getActiveTable()
+      rebound = currentTable.value ? 'active' : 'none'
+    }
+  } catch {}
+  tableIdShown.value = sel?.tableId ?? tableIdShown.value
+  return rebound
+}
+
 async function applySelectionFromHost() {
   const sel = await getCurrentSelection()
   if (!sel) { debugLine.value = 'no selection'; return }
-  debugLine.value = `sel: t=${sel.tableId || '-'} r=${sel.recordId || '-'} f=${sel.fieldId || '-'}`
-  // 表格切换
-  if (sel.tableId && sel.tableId !== selectedTableId.value) {
-    selectedTableId.value = sel.tableId
-    tableIdShown.value = sel.tableId
-    await onTableChange(sel.tableId)
-  }
+  const rebound = await rebindTableFromSelection(sel)
+  debugLine.value = `sel: t=${sel.tableId || '-'} r=${sel.recordId || '-'} f=${sel.fieldId || '-'} rebind=${rebound}`
+
   // 仅根据宿主设置字段
   if (sel.fieldId) {
     selectedFieldId.value = sel.fieldId
@@ -370,7 +394,6 @@ async function applySelectionFromHost() {
     selectedRecordId.value = sel.recordId
   }
   baseId.value = sel.baseId ?? null
-  tableIdShown.value = sel.tableId ?? tableIdShown.value
   await loadCellContent()
 }
 
