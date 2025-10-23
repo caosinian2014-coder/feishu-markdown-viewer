@@ -23,6 +23,9 @@ const errorMessage = ref('')
 const feishuReady = ref(false)
 // 调试状态一行提示
 const debugLine = ref('')
+// 多方法探测结果
+interface ProbeResult { method: string; ok: boolean; text?: string; textLen: number; rawType?: string; error?: string }
+const probeResults = ref<ProbeResult[]>([])
 // 构建时间（vite 在编译时注入）
  
 const buildTime = __BUILD_TIME__ as string
@@ -41,6 +44,14 @@ const cellIdText = computed(() => {
 })
 
 const appLine = computed(() => `baseId=${baseId.value || '-'}  tableId=${tableIdShown.value || '-'}`)
+
+const short = (s: string, n = 200) => (s && s.length > n ? `${s.slice(0, n)}...` : s || '')
+const rawSummary = (v: any) => {
+  if (v == null) return 'null'
+  if (typeof v === 'string') return `string:${v.length}`
+  if (Array.isArray(v)) return `array:${v.length}`
+  return 'object'
+}
 
 // 加载表格列表
 async function loadTables() {
@@ -93,6 +104,7 @@ async function onTableChange(tableId: string) {
   selectedRecordId.value = null
   cellContent.value = ''
   renderedHtml.value = ''
+  probeResults.value = []
 
   try {
     // 优先用 getTableById，兼容性更好
@@ -159,53 +171,97 @@ async function loadCellContent() {
   }
 
   loading.value = true
+  probeResults.value = []
   try {
     // 验证记录与字段是否存在
     let recOk = true, fieldOk = true
-    try { await (currentTable.value as any).getRecordById?.(selectedRecordId.value) } catch { recOk = false }
+    try { await ((currentTable.value as any).getRecord?.(selectedRecordId.value) ?? (currentTable.value as any).getRecordById?.(selectedRecordId.value)) } catch { recOk = false }
     try { await (currentTable.value as any).getFieldMetaById?.(selectedFieldId.value) } catch { fieldOk = false }
     debugLine.value = `fetching: r=${selectedRecordId.value}, f=${selectedFieldId.value}, recOk=${recOk}, fieldOk=${fieldOk}`
 
-    // 1) 优先获取原始值并提取文本
-    const raw = await getCellValue(currentTable.value, selectedFieldId.value, selectedRecordId.value)
+    // 方法 1：table.getCellValue(fieldId, recordId)
+    try {
+      const raw = await getCellValue(currentTable.value, selectedFieldId.value, selectedRecordId.value)
+      const text = extractTextFromCell(raw)
+      probeResults.value.push({ method: 'table.getCellValue(fieldId, recordId)', ok: !!text, text, textLen: text?.length || 0, rawType: rawSummary(raw) })
+    } catch (e: any) {
+      probeResults.value.push({ method: 'table.getCellValue(fieldId, recordId)', ok: false, textLen: 0, error: String(e) })
+    }
 
-    // 记录原始类型与概要
-    let summary = ''
-    if (raw == null) summary = 'null'
-    else if (typeof raw === 'string') summary = `string:${raw.length}`
-    else if (Array.isArray(raw)) summary = `array:${raw.length}`
-    else summary = `object`
+    // 方法 2：table.getCellString(fieldId, recordId)
+    try {
+      const s = await getCellString(currentTable.value, selectedFieldId.value, selectedRecordId.value)
+      probeResults.value.push({ method: 'table.getCellString(fieldId, recordId)', ok: !!s, text: s || '', textLen: s?.length || 0, rawType: 'string' })
+    } catch (e: any) {
+      probeResults.value.push({ method: 'table.getCellString(fieldId, recordId)', ok: false, textLen: 0, error: String(e) })
+    }
 
-    cellContent.value = extractTextFromCell(raw)
-    debugLine.value = `fetched(${summary}) -> textLen=${cellContent.value?.length || 0}`
-
-    // 2) 若为空则回退：读取纯文本
-    if (!cellContent.value && currentTable.value && selectedFieldId.value) {
+    // 获取 field 对象
+    let fieldObj: any = null
+    try { fieldObj = await (currentTable.value as any).getField?.(selectedFieldId.value) } catch {}
+    if (!fieldObj && (currentTable.value as any).getFieldById) {
+      try { fieldObj = await (currentTable.value as any).getFieldById(selectedFieldId.value) } catch {}
+    }
+    if (fieldObj) {
+      // 方法 3：field.getCellValue(recordId)
       try {
-        const s = await getCellString(currentTable.value, selectedFieldId.value, selectedRecordId.value)
-        if (s && typeof s === 'string') {
-          cellContent.value = s
-          debugLine.value += `; fallback:table.getCellString len=${s.length}`
-        }
-      } catch (e) {
-        debugLine.value += `; fallback:table.getCellString error`
+        const raw = await fieldObj.getCellValue(selectedRecordId.value)
+        const text = extractTextFromCell(raw)
+        probeResults.value.push({ method: 'field.getCellValue(recordId)', ok: !!text, text, textLen: text?.length || 0, rawType: rawSummary(raw) })
+      } catch (e: any) {
+        probeResults.value.push({ method: 'field.getCellValue(recordId)', ok: false, textLen: 0, error: String(e) })
+      }
+      // 方法 4：field.getCellString(recordId)
+      try {
+        const s = await fieldObj.getCellString(selectedRecordId.value)
+        probeResults.value.push({ method: 'field.getCellString(recordId)', ok: !!s, text: s || '', textLen: s?.length || 0, rawType: 'string' })
+      } catch (e: any) {
+        probeResults.value.push({ method: 'field.getCellString(recordId)', ok: false, textLen: 0, error: String(e) })
       }
     }
 
-    // 3) 如果依旧为空且原始值存在，直接 JSON 展示（便于确认结构）
-    if (!cellContent.value && raw != null) {
+    // 获取 record 对象
+    let recordObj: any = null
+    try { recordObj = await (currentTable.value as any).getRecord?.(selectedRecordId.value) } catch {}
+    if (!recordObj && (currentTable.value as any).getRecordById) {
+      try { recordObj = await (currentTable.value as any).getRecordById(selectedRecordId.value) } catch {}
+    }
+    if (recordObj) {
+      // 方法 5：record.getCellValue(fieldId)
       try {
-        cellContent.value = typeof raw === 'string' ? raw : JSON.stringify(raw)
-        debugLine.value += `; fallback:json len=${cellContent.value.length}`
+        const raw = await recordObj.getCellValue(selectedFieldId.value)
+        const text = extractTextFromCell(raw)
+        probeResults.value.push({ method: 'record.getCellValue(fieldId)', ok: !!text, text, textLen: text?.length || 0, rawType: rawSummary(raw) })
+      } catch (e: any) {
+        probeResults.value.push({ method: 'record.getCellValue(fieldId)', ok: false, textLen: 0, error: String(e) })
+      }
+      // 方法 6：record.getCellString(fieldId)
+      try {
+        const s = await recordObj.getCellString(selectedFieldId.value)
+        probeResults.value.push({ method: 'record.getCellString(fieldId)', ok: !!s, text: s || '', textLen: s?.length || 0, rawType: 'string' })
+      } catch (e: any) {
+        probeResults.value.push({ method: 'record.getCellString(fieldId)', ok: false, textLen: 0, error: String(e) })
+      }
+    }
+
+    // 选择最佳结果：按上述顺序选择首个非空文本
+    const best = probeResults.value.find(r => r.ok && r.textLen > 0)
+    if (best?.text) {
+      cellContent.value = best.text
+    } else {
+      // 若无文本，尝试将最早一个有原始值摘要的方法的内容回退为 JSON（需重新读取一遍 table.getCellValue）
+      try {
+        const raw = await getCellValue(currentTable.value, selectedFieldId.value, selectedRecordId.value)
+        if (raw != null) {
+          cellContent.value = typeof raw === 'string' ? raw : JSON.stringify(raw)
+        }
       } catch {}
     }
 
     if (cellContent.value) {
       renderedHtml.value = renderMarkdown(cellContent.value)
-      debugLine.value += `, rendered=${renderedHtml.value.length}`
     } else {
       renderedHtml.value = `<p style=\"color: #999;\">${t('viewer.noContent')}</p>`
-      debugLine.value += `, empty`
     }
   } catch (err) {
     message.error(t('error.loadContentFailed'))
@@ -339,6 +395,27 @@ watch(selectedRecordId, () => {
             class="markdown-content" 
             v-html="renderedHtml"
           />
+        </n-card>
+
+        <!-- 多方法探测结果展示 -->
+        <n-card size="small" :title="'调试：多种读取方法临时结果'">
+          <template v-if="probeResults.length">
+            <n-space vertical :size="8">
+              <div v-for="(r, idx) in probeResults" :key="idx" style="border-bottom:1px dashed #eee; padding-bottom:8px;">
+                <n-text strong>{{ r.method }}</n-text>
+                <div style="font-size:12px; color:#666; margin-top:4px;">
+                  <span>ok={{ r.ok ? 'true' : 'false' }}</span>
+                  <span style="margin-left:12px;">textLen={{ r.textLen }}</span>
+                  <span style="margin-left:12px;">raw={{ r.rawType || '-' }}</span>
+                </div>
+                <div v-if="r.error" style="color:#c00; font-size:12px;">err: {{ r.error }}</div>
+                <div v-if="r.text" style="white-space:pre-wrap; font-size:12px; color:#333;">{{ short(r.text, 180) }}</div>
+              </div>
+            </n-space>
+          </template>
+          <template v-else>
+            <n-text depth="3" style="font-size:12px;">暂无结果</n-text>
+          </template>
         </n-card>
       </n-space>
     </n-spin>
