@@ -30,8 +30,10 @@ const probeResults = ref<ProbeResult[]>([])
 // 元信息诊断
 const fieldCount = ref<number | null>(null)
 const hasFieldId = ref<boolean | null>(null)
+const fieldMetaErr = ref<string | null>(null)
 const recordCount = ref<number | null>(null)
 const hasRecordId = ref<boolean | null>(null)
+const recordListErr = ref<string | null>(null)
 
 // 构建时间（vite 在编译时注入）
  
@@ -205,12 +207,14 @@ async function loadCellContent() {
       const metas = await currentTable.value.getFieldMetaList()
       fieldCount.value = metas?.length ?? 0
       hasFieldId.value = !!metas?.some(m => m.id === selectedFieldId.value)
-    } catch { fieldCount.value = null; hasFieldId.value = null }
+      fieldMetaErr.value = null
+    } catch (e: any) { fieldCount.value = null; hasFieldId.value = null; fieldMetaErr.value = String(e) }
     try {
       const ids = await currentTable.value.getRecordIdList()
       recordCount.value = ids?.length ?? 0
       hasRecordId.value = !!ids?.includes(selectedRecordId.value)
-    } catch { recordCount.value = null; hasRecordId.value = null }
+      recordListErr.value = null
+    } catch (e: any) { recordCount.value = null; hasRecordId.value = null; recordListErr.value = String(e) }
 
     debugLine.value = `fetching: r=${selectedRecordId.value}, f=${selectedFieldId.value}, recOk=${recOk}, fieldOk=${fieldOk}`
 
@@ -294,6 +298,18 @@ async function loadCellContent() {
       } catch (e: any) {
         probeResults.value.push({ method: 'record.getCellString(fieldId)', ok: false, textLen: 0, error: String(e) })
       }
+    }
+
+    // 方法 7：getRecords 批量读取并从 fields 映射提取
+    try {
+      const resp: any = await (currentTable.value as any).getRecords?.({ pageSize: 5000, viewId: sel?.viewId })
+      const list = resp?.records || []
+      const rec = list.find((r: any) => r?.recordId === selectedRecordId.value)
+      const raw = rec?.fields?.[selectedFieldId.value]
+      const text = extractTextFromCell(raw)
+      probeResults.value.push({ method: 'getRecords().records[recId].fields[fieldId]', ok: !!text, text, textLen: text?.length || 0, rawType: rawSummary(raw) })
+    } catch (e: any) {
+      probeResults.value.push({ method: 'getRecords().records[recId].fields[fieldId]', ok: false, textLen: 0, error: String(e) })
     }
 
     // 选择最佳结果：按上述顺序选择首个非空文本
@@ -470,8 +486,8 @@ watch(selectedRecordId, () => {
         <!-- 多方法探测结果展示 -->
         <n-card size="small" :title="'调试：多种读取方法临时结果'">
           <n-space vertical :size="8">
-            <n-text depth="3" style="font-size:12px;">字段: count={{ fieldCount ?? '-' }}, hasFieldId={{ hasFieldId === null ? '-' : hasFieldId }}</n-text>
-            <n-text depth="3" style="font-size:12px;">记录: count={{ recordCount ?? '-' }}, hasRecordId={{ hasRecordId === null ? '-' : hasRecordId }}</n-text>
+            <n-text depth="3" style="font-size:12px;">字段: count={{ fieldCount ?? '-' }}, hasFieldId={{ hasFieldId === null ? '-' : hasFieldId }}<span v-if="fieldMetaErr" style="color:#c00;"> ｜ err: {{ fieldMetaErr }}</span></n-text>
+            <n-text depth="3" style="font-size:12px;">记录: count={{ recordCount ?? '-' }}, hasRecordId={{ hasRecordId === null ? '-' : hasRecordId }}<span v-if="recordListErr" style="color:#c00;"> ｜ err: {{ recordListErr }}</span></n-text>
             <template v-if="probeResults.length">
               <n-space vertical :size="8">
                 <div v-for="(r, idx) in probeResults" :key="idx" style="border-bottom:1px dashed #eee; padding-bottom:8px;">
