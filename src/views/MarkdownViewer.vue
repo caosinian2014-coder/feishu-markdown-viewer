@@ -35,10 +35,9 @@ const recordCount = ref<number | null>(null)
 const hasRecordId = ref<boolean | null>(null)
 const recordListErr = ref<string | null>(null)
 
-// 构建时间（vite 在编译时注入）
- 
-const buildTime = __BUILD_TIME__ as string
-const titleText = computed(() => `${t('app.title')} ${new Date(buildTime).toLocaleString()}`)
+// 标题：显示“应用名 + 版本号”
+const appVersion = 'v1.0'
+const titleText = computed(() => `${t('app.title')}${appVersion}`)
 let unbindSelection: (() => void) | null = null
 let unbindRecordModify: (() => void) | null = null
 
