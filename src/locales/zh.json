@@ -1,0 +1,32 @@
+{
+  "app": {
+    "title": "Markdown代码查看器",
+    "loading": "加载中..."
+  },
+  "viewer": {
+    "selectTable": "选择表格",
+    "selectField": "选择字段",
+    "selectRecord": "选择记录",
+    "noTable": "未找到表格",
+    "noField": "未找到字段",
+    "noRecord": "未找到记录",
+    "noContent": "单元格内容为空",
+    "copyCode": "复制代码",
+    "copied": "已复制",
+    "copyFailed": "复制失败",
+    "refresh": "刷新",
+    "preview": "预览",
+    "rawContent": "原始内容",
+    "pleaseClickCell": "请点击一个有内容的单元格",
+    "cellId": "单元格编号"
+  },
+  "error": {
+    "title": "错误提示",
+    "loadTableFailed": "加载表格失败",
+    "loadFieldFailed": "加载字段失败",
+    "loadRecordFailed": "加载记录失败",
+    "loadContentFailed": "加载内容失败",
+    "notInFeishu": "请在飞书多维表格内打开此插件（需要HTTPS且域名加入可信）",
+    "unknown": "未知错误"
+  }
+}

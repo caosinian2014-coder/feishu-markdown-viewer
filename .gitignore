@@ -1,0 +1,55 @@
+# 依赖
+node_modules/
+.pnpm-store/
+
+# 构建产物
+dist/
+build/
+
+# 日志
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# 编辑器
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.DS_Store
+
+# 环境变量（包含敏感信息）
+.env
+.env.local
+.env.*.local
+
+# 部署相关敏感文件（不要提交）
+server.secrets
+deploy.env
+scripts/*.log
+
+# 证书文件
+*.pem
+*.key
+*.crt
+*.cert
+
+# TypeScript
+*.tsbuildinfo
+
+# 临时文件
+.cache/
+.temp/
+*.tmp
+
+# 测试覆盖率
+coverage/
+
+# 参考项目（不提交到版本控制）
+feishu-reference/

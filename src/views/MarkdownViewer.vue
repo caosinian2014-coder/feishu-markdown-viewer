@@ -1,0 +1,428 @@
+<script lang="ts" setup>
+import type { ITable } from '@lark-base-open/js-sdk'
+import { getAllTables, getCellValue, getCellString, getCurrentSelection, onSelectionChange, onCellChange } from '@/utils/bitable'
+import { renderMarkdown, extractTextFromCell } from '@/utils/markdown'
+import 'highlight.js/styles/github-dark.css'
+
+const { t } = useI18n()
+const message = useMessage()
+
+const loading = ref(false)
+const tables = ref<any[]>([])
+const selectedTableId = ref<string | null>(null)
+// 仅用于读取选中单元格，绝不主动加载字段
+const selectedFieldId = ref<string | null>(null)
+const selectedRecordId = ref<string | null>(null)
+
+const currentTable = ref<ITable | null>(null)
+const cellContent = ref('')
+const renderedHtml = ref('')
+const showRaw = ref(false)
+const hasError = ref(false)
+const errorMessage = ref('')
+const feishuReady = ref(false)
+// 调试状态一行提示
+const debugLine = ref('')
+// 构建时间（vite 在编译时注入）
+ 
+const buildTime = __BUILD_TIME__ as string
+const titleText = computed(() => `${t('app.title')} ${new Date(buildTime).toLocaleString()}`)
+let unbindSelection: (() => void) | null = null
+let unbindRecordModify: (() => void) | null = null
+
+// 计算当前单元格编号（仅显示，不依赖字段元数据）
+const baseId = ref<string | null>(null)
+const tableIdShown = ref<string | null>(null)
+
+const cellIdText = computed(() => {
+  const r = selectedRecordId.value || '-'
+  const f = selectedFieldId.value || '-'
+  return `${t('viewer.cellId')}: ${r} / ${f}`
+})
+
+const appLine = computed(() => `baseId=${baseId.value || '-'}  tableId=${tableIdShown.value || '-'}`)
+
+// 加载表格列表
+async function loadTables() {
+  loading.value = true
+  hasError.value = false
+  try {
+    const tableList = await getAllTables()
+    
+    if (tableList.length === 0) {
+      hasError.value = true
+      errorMessage.value = t('viewer.noTable')
+      return
+    }
+    
+    tables.value = tableList.map(t => ({
+      label: t.name,
+      value: t.id,
+    }))
+    
+    // 自动选择第一个表格（仅在宿主未提供时兜底）
+    if (tables.value.length > 0 && !selectedTableId.value) {
+      selectedTableId.value = tables.value[0].value
+      await onTableChange(selectedTableId.value)
+    }
+  } catch (err) {
+    hasError.value = true
+    errorMessage.value = t('error.loadTableFailed')
+    message.error(t('error.loadTableFailed'))
+    console.error('Load tables error:', err)
+  } finally {
+    loading.value = false
+  }
+}
+
+// 表格改变（不再加载记录列表）
+async function onTableChange(tableId: string) {
+  if (!tableId) return
+
+  loading.value = true
+  hasError.value = false
+
+  // 解绑上一次的记录监听
+  if (unbindRecordModify) {
+    try { unbindRecordModify() } catch {}
+    unbindRecordModify = null
+  }
+
+  // 清空之前的选择
+  selectedFieldId.value = null
+  selectedRecordId.value = null
+  cellContent.value = ''
+  renderedHtml.value = ''
+
+  try {
+    // 优先用 getTableById，兼容性更好
+    try {
+      currentTable.value = await (bitable.base as any).getTableById(tableId)
+    } catch {
+      currentTable.value = await bitable.base.getTable(tableId)
+    }
+    if (!currentTable.value) {
+      hasError.value = true
+      errorMessage.value = t('error.loadTableFailed')
+      return
+    }
+
+    // 订阅记录变化，自动刷新
+    unbindRecordModify = onCellChange(currentTable.value, () => {
+      loadCellContent()
+    })
+
+    await loadRecords()
+  } catch (err) {
+    // 使用轻量提示，不占用页面空间
+    message.error(t('error.loadRecordFailed'))
+    console.error('Load table change error:', err)
+  } finally {
+    loading.value = false
+  }
+}
+
+// 不再主动加载记录列表，完全依赖宿主选择
+async function loadRecords() {
+  await loadCellContent()
+}
+
+// 加载单元格内容
+async function resolveFieldIdForRecord(): Promise<string | null> {
+  if (!currentTable.value || !selectedRecordId.value) return null
+  // 仅从宿主选择获取 fieldId；若没有，提示用户点击单元格
+  try {
+    const sel = await getCurrentSelection()
+    if (sel?.fieldId) return sel.fieldId
+  } catch {}
+  return null
+}
+
+async function loadCellContent() {
+  if (!currentTable.value || !selectedRecordId.value) {
+    debugLine.value = `waiting: table=${!!currentTable.value}, record=${!!selectedRecordId.value}`
+    return
+  }
+
+  // 若未指定字段，尝试仅从宿主选择推断
+  if (!selectedFieldId.value) {
+    const picked = await resolveFieldIdForRecord()
+    if (picked) selectedFieldId.value = picked
+  }
+
+  // 若依旧没有字段，直接提示“请点击单元格”，并结束 loading
+  if (!selectedFieldId.value) {
+    renderedHtml.value = `<p style=\"color: #999;\">${t('viewer.pleaseClickCell')}</p>`
+    debugLine.value = `selection ok, fieldId missing`
+    loading.value = false
+    return
+  }
+
+  loading.value = true
+  try {
+    // 验证记录与字段是否存在
+    let recOk = true, fieldOk = true
+    try { await (currentTable.value as any).getRecordById?.(selectedRecordId.value) } catch { recOk = false }
+    try { await (currentTable.value as any).getFieldMetaById?.(selectedFieldId.value) } catch { fieldOk = false }
+    debugLine.value = `fetching: r=${selectedRecordId.value}, f=${selectedFieldId.value}, recOk=${recOk}, fieldOk=${fieldOk}`
+
+    // 1) 优先获取纯文本
+    const s = await getCellString(currentTable.value, selectedFieldId.value, selectedRecordId.value)
+
+    if (s && typeof s === 'string' && s.length > 0) {
+      cellContent.value = s
+      debugLine.value = `fetched(string:${s.length})`
+    } else {
+      // 2) 再获取原始值并提取文本
+      const raw = await getCellValue(currentTable.value, selectedFieldId.value, selectedRecordId.value)
+
+      // 记录原始类型与概要
+      let summary = ''
+      if (raw == null) summary = 'null'
+      else if (typeof raw === 'string') summary = `string:${raw.length}`
+      else if (Array.isArray(raw)) summary = `array:${raw.length}`
+      else summary = `object`
+
+      cellContent.value = extractTextFromCell(raw)
+      debugLine.value = `fetched(${summary}) -> textLen=${cellContent.value?.length || 0}`
+
+      // 3) 如果依旧为空且原始值存在，直接 JSON 展示（便于确认结构）
+      if (!cellContent.value && raw != null) {
+        try {
+          cellContent.value = typeof raw === 'string' ? raw : JSON.stringify(raw)
+          debugLine.value += `; fallback:json len=${cellContent.value.length}`
+        } catch {}
+      }
+    }
+
+    if (cellContent.value) {
+      renderedHtml.value = renderMarkdown(cellContent.value)
+      debugLine.value += `, rendered=${renderedHtml.value.length}`
+    } else {
+      renderedHtml.value = `<p style=\"color: #999;\">${t('viewer.noContent')}</p>`
+      debugLine.value += `, empty`
+    }
+  } catch (err) {
+    message.error(t('error.loadContentFailed'))
+    debugLine.value = `error: ${(err as Error).message || err}`
+    console.error(err)
+  } finally {
+    loading.value = false
+  }
+}
+
+// 复制代码
+async function copyCode() {
+  try {
+    await navigator.clipboard.writeText(cellContent.value)
+    message.success(t('viewer.copied'))
+  } catch (err) {
+    message.error(t('viewer.copyFailed'))
+    console.error(err)
+  }
+}
+
+// 刷新
+function refresh() {
+  loadCellContent()
+}
+
+// 检测是否在飞书环境（避免在普通浏览器中长时间等待）
+async function ensureFeishuEnv(timeoutMs = 1500) {
+  try {
+    await Promise.race([
+      bitable.bridge.getLanguage(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), timeoutMs)),
+    ])
+    feishuReady.value = true
+    return true
+  } catch {
+    feishuReady.value = false
+    hasError.value = true
+    errorMessage.value = t('error.notInFeishu')
+    return false
+  }
+}
+
+async function applySelectionFromHost() {
+  const sel = await getCurrentSelection()
+  if (!sel) { debugLine.value = 'no selection'; return }
+  debugLine.value = `sel: t=${sel.tableId || '-'} r=${sel.recordId || '-'} f=${sel.fieldId || '-'}`
+  // 表格切换
+  if (sel.tableId && sel.tableId !== selectedTableId.value) {
+    selectedTableId.value = sel.tableId
+    tableIdShown.value = sel.tableId
+    await onTableChange(sel.tableId)
+  }
+  // 仅根据宿主设置字段
+  if (sel.fieldId) {
+    selectedFieldId.value = sel.fieldId
+  }
+  // 记录选择
+  if (sel.recordId) {
+    selectedRecordId.value = sel.recordId
+  }
+  baseId.value = sel.baseId ?? null
+  tableIdShown.value = sel.tableId ?? tableIdShown.value
+  await loadCellContent()
+}
+
+// 初始化
+onMounted(async () => {
+  const ok = await ensureFeishuEnv()
+  if (ok) {
+    await loadTables()
+    await applySelectionFromHost()
+    // 订阅选择变化
+    unbindSelection = onSelectionChange(() => {
+      applySelectionFromHost()
+    })
+  }
+})
+
+onBeforeUnmount(() => {
+  if (unbindSelection) unbindSelection()
+})
+
+// 监听字段和记录变化（字段仅由宿主选择驱动）
+watch(selectedFieldId, () => {
+  if (selectedFieldId.value) {
+    loadCellContent()
+  }
+})
+
+watch(selectedRecordId, () => {
+  if (selectedRecordId.value) {
+    loadCellContent()
+  }
+})
+
+// 移除记录下拉
+</script>
+
+<template>
+  <div class="markdown-viewer">
+    <n-spin :show="loading">
+      <n-space vertical :size="16">
+        <!-- 错误提示（收敛为一行小字） -->
+        <n-text v-if="hasError" type="warning" style="font-size:12px;">{{ errorMessage }}</n-text>
+        
+        <!-- 控制面板 -->
+        <n-card :title="titleText" size="small">
+          <n-space vertical :size="12">
+            <!-- 当前单元格编号展示 -->
+            <n-text depth="3">{{ cellIdText }}</n-text>
+            <n-text depth="3" style="font-size:12px; color:#999;">{{ appLine }}</n-text>
+            <!-- 状态一行 -->
+            <n-text depth="3" style="font-size:12px; color:#999;">{{ debugLine }}</n-text>
+
+            <n-space>
+              <n-button type="primary" size="small" @click="refresh">{{ t('viewer.refresh') }}</n-button>
+              <n-button size="small" @click="copyCode" :disabled="!cellContent">{{ t('viewer.copyCode') }}</n-button>
+              <n-button size="small" @click="showRaw = !showRaw">{{ showRaw ? t('viewer.preview') : t('viewer.rawContent') }}</n-button>
+            </n-space>
+          </n-space>
+        </n-card>
+        
+        <!-- 内容显示区域 -->
+        <n-card size="small">
+          <div v-if="showRaw" class="raw-content">
+            <pre>{{ cellContent || t('viewer.noContent') }}</pre>
+          </div>
+          <div 
+            v-else 
+            class="markdown-content" 
+            v-html="renderedHtml"
+          />
+        </n-card>
+      </n-space>
+    </n-spin>
+  </div>
+</template>
+
+<style scoped>
+.markdown-viewer {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.raw-content {
+  padding: 16px;
+  background-color: #f5f5f5;
+  border-radius: 4px;
+  overflow-x: auto;
+}
+
+.raw-content pre {
+  margin: 0;
+  font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+
+.markdown-content {
+  padding: 16px;
+  font-size: 15px;
+  line-height: 1.8;
+}
+
+.markdown-content :deep(pre) {
+  margin: 16px 0;
+  padding: 16px;
+  border-radius: 6px;
+  overflow-x: auto;
+}
+
+.markdown-content :deep(code) {
+  font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+  font-size: 14px;
+}
+
+.markdown-content :deep(p) {
+  margin: 8px 0;
+}
+
+.markdown-content :deep(h1),
+.markdown-content :deep(h2),
+.markdown-content :deep(h3),
+.markdown-content :deep(h4),
+.markdown-content :deep(h5),
+.markdown-content :deep(h6) {
+  margin: 20px 0 12px;
+  font-weight: 600;
+}
+
+.markdown-content :deep(ul),
+.markdown-content :deep(ol) {
+  padding-left: 24px;
+  margin: 8px 0;
+}
+
+.markdown-content :deep(blockquote) {
+  border-left: 4px solid #ddd;
+  padding-left: 16px;
+  margin: 16px 0;
+  color: #666;
+}
+
+.markdown-content :deep(table) {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 16px 0;
+}
+
+.markdown-content :deep(table th),
+.markdown-content :deep(table td) {
+  border: 1px solid #ddd;
+  padding: 8px 12px;
+  text-align: left;
+}
+
+.markdown-content :deep(table th) {
+  background-color: #f5f5f5;
+  font-weight: 600;
+}
+</style>

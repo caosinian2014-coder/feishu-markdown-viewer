@@ -1,0 +1,32 @@
+{
+  "app": {
+    "title": "Markdown Code Viewer",
+    "loading": "Loading..."
+  },
+  "viewer": {
+    "selectTable": "Select Table",
+    "selectField": "Select Field",
+    "selectRecord": "Select Record",
+    "noTable": "No table found",
+    "noField": "No field found",
+    "noRecord": "No record found",
+    "noContent": "Cell content is empty",
+    "copyCode": "Copy Code",
+    "copied": "Copied",
+    "copyFailed": "Copy failed",
+    "refresh": "Refresh",
+    "preview": "Preview",
+    "rawContent": "Raw Content",
+    "pleaseClickCell": "Please click a cell with content",
+    "cellId": "Cell ID"
+  },
+  "error": {
+    "title": "Error",
+    "loadTableFailed": "Failed to load table",
+    "loadFieldFailed": "Failed to load field",
+    "loadRecordFailed": "Failed to load record",
+    "loadContentFailed": "Failed to load content",
+    "notInFeishu": "Please open this plugin inside Feishu Bitable (HTTPS domain must be trusted)",
+    "unknown": "Unknown error"
+  }
+}
