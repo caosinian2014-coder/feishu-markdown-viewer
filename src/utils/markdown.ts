@@ -27,10 +27,14 @@ function preprocess(content: string): string {
   let s = content
   // 1) 将自定义占位 <|标题|> 或 <｜标题｜> 转为 **标题**
   s = s.replace(/<\s*[\|｜]\s*(.+?)\s*[\|｜]\s*>/g, '**$1**')
-  // 2) 将 <font ...>text</font> 转为 **text**
+  // 2) 将 <font ...>text</font> 转为 **text**（处理嵌套与不规范结构）
   s = s.replace(/<\s*font[^>]*>(.*?)<\s*\/\s*font\s*>/gis, '**$1**')
+  // 2b) 修复孤立的 </font> 标签
+  s = s.replace(/<\s*\/\s*font\s*>/gi, '')
   // 3) 将 <br> 转为换行
   s = s.replace(/<\s*br\s*\/?\s*>/gi, '\n')
+  // 4) 修复已存在的 ** 标记被重复处理的问题（避免 ****text****）
+  s = s.replace(/\*{3,}/g, '**')
   return s
 }
 
