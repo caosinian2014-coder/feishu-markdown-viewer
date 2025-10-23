@@ -17,7 +17,6 @@ const selectedRecordId = ref<string | null>(null)
 const currentTable = shallowRef<ITable | null>(null)
 const cellContent = ref('')
 const renderedHtml = ref('')
-const showRaw = ref(false)
 const fullPreview = ref(false)
 const hasError = ref(false)
 const errorMessage = ref('')
@@ -276,7 +275,7 @@ function refresh() {
 }
 
 // 检测是否在飞书环境（避免在普通浏览器中长时间等待）
-async function ensureFeishuEnv(timeoutMs = 1500) {
+async function ensureFeishuEnv(timeoutMs = 5000) {
   try {
     await Promise.race([
       bitable.bridge.getLanguage(),
@@ -365,7 +364,6 @@ watch(selectedRecordId, () => {
 // 移除记录下拉
 
 const displayHtml = computed(() => {
-  if (showRaw.value) return ''
   const src = cellContent.value
   return fullPreview.value ? renderMarkdownFull(src) : renderedHtml.value
 })
@@ -384,19 +382,14 @@ const displayHtml = computed(() => {
             <n-space>
               <n-button type="primary" size="small" @click="refresh">{{ t('viewer.refresh') }}</n-button>
               <n-button size="small" @click="copyCode" :disabled="!cellContent">{{ t('viewer.copyCode') }}</n-button>
-              <n-button size="small" @click="showRaw = !showRaw">{{ showRaw ? t('viewer.preview') : t('viewer.rawContent') }}</n-button>
-              <n-button size="small" :type="fullPreview ? 'primary' : 'default'" @click="fullPreview = !fullPreview">{{ t('viewer.fullPreview') }}</n-button>
+<n-button size="small" :type="fullPreview ? 'primary' : 'default'" @click="fullPreview = !fullPreview">{{ fullPreview ? t('viewer.litePreview') : t('viewer.fullPreview') }}</n-button>
             </n-space>
           </n-space>
         </n-card>
         
         <!-- 内容显示区域 -->
-        <n-card size="small">
-          <div v-if="showRaw" class="raw-content">
-            <pre>{{ cellContent || t('viewer.noContent') }}</pre>
-          </div>
+<n-card size="small">
           <div 
-            v-else 
             :class="['markdown-content', fullPreview ? 'full' : 'lite']" 
             v-html="displayHtml"
           />
@@ -414,21 +407,6 @@ const displayHtml = computed(() => {
   margin: 0 auto;
 }
 
-.raw-content {
-  padding: 16px;
-  background-color: #f5f5f5;
-  border-radius: 4px;
-  overflow-x: auto;
-}
-
-.raw-content pre {
-  margin: 0;
-  font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
-  font-size: 14px;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  word-wrap: break-word;
-}
 
 .markdown-content {
   padding: 16px;
@@ -462,27 +440,25 @@ const displayHtml = computed(() => {
   margin: 8px 0;
 }
 
-/* 标题与正文同字号，仅加粗并留白 */
-.markdown-content :deep(h1),
-.markdown-content :deep(h2),
-.markdown-content :deep(h3),
-.markdown-content :deep(h4),
-.markdown-content :deep(h5),
-.markdown-content :deep(h6) {
+/* Lite: 标题与正文同字号，仅加粗并留白 */
+.markdown-content.lite :deep(h1),
+.markdown-content.lite :deep(h2),
+.markdown-content.lite :deep(h3),
+.markdown-content.lite :deep(h4),
+.markdown-content.lite :deep(h5),
+.markdown-content.lite :deep(h6) {
   font-size: 1em;
   margin: 18px 0 10px;
-  font-weight: 700;
-}
-
-.markdown-content :deep(h1),
-.markdown-content :deep(h2),
-.markdown-content :deep(h3),
-.markdown-content :deep(h4),
-.markdown-content :deep(h5),
-.markdown-content :deep(h6) {
-  margin: 20px 0 12px;
   font-weight: 600;
 }
+
+/* Full: 采用常见 Markdown 标题层级字号 */
+.markdown-content.full :deep(h1) { font-size: 2em;   margin: 0.67em 0; font-weight: 700; }
+.markdown-content.full :deep(h2) { font-size: 1.5em; margin: 0.83em 0; font-weight: 600; }
+.markdown-content.full :deep(h3) { font-size: 1.17em;margin: 1em 0;   font-weight: 600; }
+.markdown-content.full :deep(h4) { font-size: 1em;   margin: 1.33em 0; font-weight: 600; }
+.markdown-content.full :deep(h5) { font-size: 0.83em;margin: 1.67em 0; font-weight: 600; }
+.markdown-content.full :deep(h6) { font-size: 0.67em;margin: 2.33em 0; font-weight: 600; }
 
 .markdown-content :deep(ul),
 .markdown-content :deep(ol) {

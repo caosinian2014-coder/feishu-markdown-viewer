@@ -1,5 +1,7 @@
 # 飞书多维表格 Markdown 代码显示插件
 
+> 当前版本：v1.0
+
 ## 项目概述
 这是一个飞书多维表格插件，用于从多维表格单元格中读取并显示 Markdown 格式的代码内容。
 
@@ -180,6 +182,11 @@ cat .env.example
 - `.env` 文件已添加到 `.gitignore`，不会泄露到版本控制
 - 正式发布前需要在飞书开放平台创建正式应用，并更新 App ID 和 App Secret
 
+## 版本与现状
+- 当前版本：v1.0
+- 主要功能：单元格 Markdown 渲染与代码高亮、深浅色主题、复制原文、精简/全功能预览切换、按宿主选择记录/字段
+- 生产构建：已通过（pnpm build）
+
 ## 快速开始
 
 ### 1. 安装依赖
@@ -197,7 +204,7 @@ pnpm dev
 ### 3. 在飞书多维表格中测试
 1. 打开飞书多维表格
 2. 进入插件管理
-3. 将插件访问地址更新为：`https://caosinian.top/?v=20251023-09`
+3. 将插件访问地址更新为：`https://caosinian.top/feishu-bitable-markdown-plugin/?v=20251023-09`
 4. 保存后在多维表格中打开插件进行验证
 
 ### 4. 构建生产版本
@@ -212,9 +219,41 @@ pnpm build
 3. 在生产环境更新 `.env` 中的 `VITE_FEISHU_APP_ID` 和 `VITE_FEISHU_APP_SECRET`
 
 ### 6. 远端部署与域名
-- 已部署到服务器并通过 Nginx 提供静态资源服务。
-- 飞书测试请使用：`https://caosinian.top/?v=20251023-09`
-- 若遇到域名未备案/证书问题，请先用 `http://8.136.4.213:8080` 在浏览器自测静态资源是否正常，再完成域名解析与证书配置后在飞书内切回 HTTPS 域名。
+- 严格路径规范：线上访问路径固定为 `/feishu-bitable-markdown-plugin/`
+- 线上访问示例：`https://caosinian.top/feishu-bitable-markdown-plugin/?v=20251023-09`
+- 文件系统部署目录（默认）：`/var/www/feishu-bitable-markdown-plugin`
+- 部署步骤（密码方式）：
+  ```bash
+  pnpm build
+  export SERVER_HOST="caosinian.top"
+  export SERVER_USER="root"
+  export SERVER_NAME="caosinian.top"
+  export SSHPASS="{{SERVER_PASSWORD}}"   # 请以环境变量方式注入密码
+  ./scripts/deploy.sh
+  ```
+- 部署步骤（SSH 免密）：直接 rsync 到默认目录，然后按下方 Nginx 配置即可
+  ```bash
+  pnpm build
+  rsync -avz dist/ root@caosinian.top:/var/www/feishu-bitable-markdown-plugin/
+  ```
+- Nginx 示例（子路径部署）：
+  ```nginx
+  server {
+    listen 80;
+    server_name caosinian.top;
+    location /feishu-bitable-markdown-plugin/ {
+      alias /var/www/feishu-bitable-markdown-plugin/;
+      index index.html;
+      try_files $uri $uri/ /feishu-bitable-markdown-plugin/index.html;
+    }
+    location /feishu-bitable-markdown-plugin/assets/ {
+      alias /var/www/feishu-bitable-markdown-plugin/assets/;
+      expires 1y;
+      add_header Cache-Control "public, immutable";
+    }
+  }
+  ```
+- 若遇到域名/证书问题，可先用 IP 测试（HTTP），再切回 HTTPS 域名。
 
 ## 技术选型说明
 
