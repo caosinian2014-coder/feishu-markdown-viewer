@@ -166,33 +166,38 @@ async function loadCellContent() {
     try { await (currentTable.value as any).getFieldMetaById?.(selectedFieldId.value) } catch { fieldOk = false }
     debugLine.value = `fetching: r=${selectedRecordId.value}, f=${selectedFieldId.value}, recOk=${recOk}, fieldOk=${fieldOk}`
 
-    // 1) 优先获取纯文本
-    const s = await getCellString(currentTable.value, selectedFieldId.value, selectedRecordId.value)
+    // 1) 优先获取原始值并提取文本
+    const raw = await getCellValue(currentTable.value, selectedFieldId.value, selectedRecordId.value)
 
-    if (s && typeof s === 'string' && s.length > 0) {
-      cellContent.value = s
-      debugLine.value = `fetched(string:${s.length})`
-    } else {
-      // 2) 再获取原始值并提取文本
-      const raw = await getCellValue(currentTable.value, selectedFieldId.value, selectedRecordId.value)
+    // 记录原始类型与概要
+    let summary = ''
+    if (raw == null) summary = 'null'
+    else if (typeof raw === 'string') summary = `string:${raw.length}`
+    else if (Array.isArray(raw)) summary = `array:${raw.length}`
+    else summary = `object`
 
-      // 记录原始类型与概要
-      let summary = ''
-      if (raw == null) summary = 'null'
-      else if (typeof raw === 'string') summary = `string:${raw.length}`
-      else if (Array.isArray(raw)) summary = `array:${raw.length}`
-      else summary = `object`
+    cellContent.value = extractTextFromCell(raw)
+    debugLine.value = `fetched(${summary}) -> textLen=${cellContent.value?.length || 0}`
 
-      cellContent.value = extractTextFromCell(raw)
-      debugLine.value = `fetched(${summary}) -> textLen=${cellContent.value?.length || 0}`
-
-      // 3) 如果依旧为空且原始值存在，直接 JSON 展示（便于确认结构）
-      if (!cellContent.value && raw != null) {
-        try {
-          cellContent.value = typeof raw === 'string' ? raw : JSON.stringify(raw)
-          debugLine.value += `; fallback:json len=${cellContent.value.length}`
-        } catch {}
+    // 2) 若为空则回退：读取纯文本
+    if (!cellContent.value && currentTable.value && selectedFieldId.value) {
+      try {
+        const s = await getCellString(currentTable.value, selectedFieldId.value, selectedRecordId.value)
+        if (s && typeof s === 'string') {
+          cellContent.value = s
+          debugLine.value += `; fallback:table.getCellString len=${s.length}`
+        }
+      } catch (e) {
+        debugLine.value += `; fallback:table.getCellString error`
       }
+    }
+
+    // 3) 如果依旧为空且原始值存在，直接 JSON 展示（便于确认结构）
+    if (!cellContent.value && raw != null) {
+      try {
+        cellContent.value = typeof raw === 'string' ? raw : JSON.stringify(raw)
+        debugLine.value += `; fallback:json len=${cellContent.value.length}`
+      } catch {}
     }
 
     if (cellContent.value) {

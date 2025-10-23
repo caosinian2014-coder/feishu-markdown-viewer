@@ -18,28 +18,29 @@
 
 - 获取当前表：`bitable.base.getActiveTable()`（或根据选择 `bitable.base.getSelection()` 决定 tableId）
 - 获取记录列表：`table.getRecordIdList()` / `table.getRecordList()`
-- 读取单元格纯文本（推荐）：`table.getCellString(fieldId, recordId)`
-- 读取单元格原始值：`table.getCellValue(fieldId, recordId)`
+- 读取单元格原始值（优先）：`table.getCellValue(fieldId, recordId)`
+- 读取单元格纯文本（回退）：`table.getCellString(fieldId, recordId)`
 - 从 Field/Record 也可读取：
-  - `field.getCellString(recordId)` / `field.getCellValue(recordId)`
-  - `record.getCellString(fieldId)` / `record.getCellValue(fieldId)`
+  - `field.getCellValue(recordId)` / `field.getCellString(recordId)`
+  - `record.getCellValue(fieldId)` / `record.getCellString(fieldId)`
 
 本项目统一约定：
-- 优先使用 `getCellString(fieldId, recordId)` 获取可直接渲染的文本；
-- 若为空，再调用 `getCellValue(fieldId, recordId)` 并做类型提取；
-- 参数顺序统一为：先 `fieldId`，后 `recordId`，严禁交换参数顺序或使用历史兼容 hack。
+- 优先使用 `getCellValue(fieldId, recordId)`；若为空再回退 `getCellString(fieldId, recordId)`；
+- 仍为空时，JSON 展示原始值便于排查；
+- 参数顺序统一为：先 `fieldId`，后 `recordId`。
 
 示例（推荐流程）：
 ```ts path=null start=null
 const table = await bitable.base.getActiveTable()
-const text = await table.getCellString(fieldId, recordId)
-if (text && text.length > 0) {
-  render(text)
-} else {
-  const value = await table.getCellValue(fieldId, recordId)
-  const extracted = extractTextFromValue(value) // 自定义提取逻辑
-  render(extracted)
+const value = await table.getCellValue(fieldId, recordId)
+let text = extractTextFromValue(value)
+if (!text) {
+  text = await table.getCellString(fieldId, recordId)
 }
+if (!text && value != null) {
+  text = typeof value === 'string' ? value : JSON.stringify(value)
+}
+render(text)
 ```
 
 ## 参考文档要点
@@ -196,7 +197,8 @@ pnpm dev
 ### 3. 在飞书多维表格中测试
 1. 打开飞书多维表格
 2. 进入插件管理
-3. 添加开发中的插件，输入开发服务器地址
+3. 将插件访问地址更新为：`https://caosinian.top/?v=20251023-09`
+4. 保存后在多维表格中打开插件进行验证
 
 ### 4. 构建生产版本
 ```bash
@@ -208,6 +210,11 @@ pnpm build
 1. 确认 `dist/` 产物完整且已本地验证
 2. 登录飞书开放平台，在插件管理页面上传 `dist/` 内容
 3. 在生产环境更新 `.env` 中的 `VITE_FEISHU_APP_ID` 和 `VITE_FEISHU_APP_SECRET`
+
+### 6. 远端部署与域名
+- 已部署到服务器并通过 Nginx 提供静态资源服务。
+- 飞书测试请使用：`https://caosinian.top/?v=20251023-09`
+- 若遇到域名未备案/证书问题，请先用 `http://8.136.4.213:8080` 在浏览器自测静态资源是否正常，再完成域名解析与证书配置后在飞书内切回 HTTPS 域名。
 
 ## 技术选型说明
 
