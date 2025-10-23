@@ -49,6 +49,12 @@ export function renderMarkdown(content: string): string {
   return md.render(pre)
 }
 
+/** 全功能预览：不进行预处理，直接渲染（用于展示原 HTML/样式） */
+export function renderMarkdownFull(content: string): string {
+  if (!content || typeof content !== 'string') return ''
+  return md.render(content)
+}
+
 /**
  * 从单元格值中提取纯文本内容
  */
