@@ -16,8 +16,7 @@ const selectedRecordId = ref<string | null>(null)
 
 const currentTable = shallowRef<ITable | null>(null)
 const cellContent = ref('')
-const renderedHtml = ref('') // 精简预览 HTML
-const renderedHtmlFull = ref('') // 全功能预览 HTML
+const renderedHtml = ref('')
 const showRaw = ref(false)
 const fullPreview = ref(false)
 const hasError = ref(false)
@@ -106,10 +105,7 @@ async function onTableChange(tableId: string) {
   selectedRecordId.value = null
   cellContent.value = ''
   renderedHtml.value = ''
-  renderedHtmlFull.value = ''
   probeResults.value = []
-  fullPreview.value = false
-  showRaw.value = false
 
   try {
     // 优先用 getTableById，兼容性更好
@@ -251,11 +247,8 @@ async function loadCellContent() {
 
     if (cellContent.value) {
       renderedHtml.value = renderMarkdown(cellContent.value)
-      renderedHtmlFull.value = renderMarkdownFull(cellContent.value)
     } else {
-      const emptyHtml = `<p style=\"color: #999;\">${t('viewer.noContent')}</p>`
-      renderedHtml.value = emptyHtml
-      renderedHtmlFull.value = emptyHtml
+      renderedHtml.value = `<p style=\"color: #999;\">${t('viewer.noContent')}</p>`
     }
   } catch (err) {
     message.error(t('error.loadContentFailed'))
@@ -280,17 +273,6 @@ async function copyCode() {
 // 刷新
 function refresh() {
   loadCellContent()
-}
-
-function toggleRawOrLite() {
-  // 切换原始/精简预览，退出全功能预览
-  if (fullPreview.value) fullPreview.value = false
-  showRaw.value = !showRaw.value
-}
-
-function toggleFullPreview() {
-  fullPreview.value = !fullPreview.value
-  if (fullPreview.value) showRaw.value = false
 }
 
 // 检测是否在飞书环境（避免在普通浏览器中长时间等待）
@@ -381,6 +363,12 @@ watch(selectedRecordId, () => {
 })
 
 // 移除记录下拉
+
+const displayHtml = computed(() => {
+  if (showRaw.value) return ''
+  const src = cellContent.value
+  return fullPreview.value ? renderMarkdownFull(src) : renderedHtml.value
+})
 </script>
 
 <template>
@@ -396,8 +384,8 @@ watch(selectedRecordId, () => {
             <n-space>
               <n-button type="primary" size="small" @click="refresh">{{ t('viewer.refresh') }}</n-button>
               <n-button size="small" @click="copyCode" :disabled="!cellContent">{{ t('viewer.copyCode') }}</n-button>
-              <n-button size="small" @click="toggleRawOrLite">{{ showRaw ? t('viewer.litePreview') : t('viewer.rawContent') }}</n-button>
-              <n-button size="small" :type="fullPreview ? 'primary' : 'default'" @click="toggleFullPreview">{{ t('viewer.fullPreview') }}</n-button>
+              <n-button size="small" @click="showRaw = !showRaw">{{ showRaw ? t('viewer.preview') : t('viewer.rawContent') }}</n-button>
+              <n-button size="small" :type="fullPreview ? 'primary' : 'default'" @click="fullPreview = !fullPreview">{{ t('viewer.fullPreview') }}</n-button>
             </n-space>
           </n-space>
         </n-card>
@@ -410,7 +398,7 @@ watch(selectedRecordId, () => {
           <div 
             v-else 
             :class="['markdown-content', fullPreview ? 'full' : 'lite']" 
-            v-html="fullPreview ? renderedHtmlFull : renderedHtml"
+            v-html="displayHtml"
           />
         </n-card>
 
@@ -452,26 +440,22 @@ watch(selectedRecordId, () => {
   font-size: 14px;
 }
 .markdown-content.lite :deep(pre) {
-  margin: 16px 0;
-  padding: 16px;
-  border-radius: 6px;
-  overflow-x: auto;
-  font-size: 14px;
-}
-.markdown-content.lite :deep(code) {
-  font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
   font-size: 14px;
 }
 
-/* 全功能预览：不强制统一字号，尊重原内容中的 <font>、style 等 */
-.markdown-content.full :deep(pre) {
+/* 全功能预览：不强制统一字号 */
+
+.markdown-content :deep(pre) {
   margin: 16px 0;
   padding: 16px;
   border-radius: 6px;
   overflow-x: auto;
+  font-size: 14px;
 }
-.markdown-content.full :deep(code) {
+
+.markdown-content :deep(code) {
   font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+  font-size: 14px;
 }
 
 .markdown-content :deep(p) {
