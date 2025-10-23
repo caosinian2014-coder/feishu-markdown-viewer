@@ -6,6 +6,7 @@ export const md = new MarkdownIt({
   html: true,
   linkify: true,
   typographer: true,
+  breaks: true, // 将单个换行符渲染为 <br>
   highlight: (str, lang) => {
     if (lang && hljs.getLanguage(lang)) {
       try {
