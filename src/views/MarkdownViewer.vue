@@ -53,6 +53,16 @@ const rawSummary = (v: any) => {
   return 'object'
 }
 
+// 诊断文本：判断“未获取值/获取但未显示/已获取并显示”
+const diagnosisText = computed(() => {
+  if (!probeResults.value.length) return '未检测'
+  const firstOk = probeResults.value.find(r => r.ok && r.textLen > 0)
+  if (firstOk) return `已获取并渲染（${firstOk.method}）`
+  const valueNonNull = probeResults.value.some(r => /getCellValue/.test(r.method) && r.rawType && r.rawType !== 'null')
+  if (valueNonNull) return '已获取原始值但未正确解析（请看下方 raw 类型与预览）'
+  return '未获取到任何值（可能是 fieldId/recordId 不匹配或权限/筛选导致）'
+})
+
 // 加载表格列表
 async function loadTables() {
   loading.value = true
@@ -382,6 +392,7 @@ watch(selectedRecordId, () => {
               <n-button size="small" @click="copyCode" :disabled="!cellContent">{{ t('viewer.copyCode') }}</n-button>
               <n-button size="small" @click="showRaw = !showRaw">{{ showRaw ? t('viewer.preview') : t('viewer.rawContent') }}</n-button>
             </n-space>
+            <n-text depth="3" style="font-size:12px; color:#4d90fe;">诊断：{{ diagnosisText }}</n-text>
           </n-space>
         </n-card>
         
