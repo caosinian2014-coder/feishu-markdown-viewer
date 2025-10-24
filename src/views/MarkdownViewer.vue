@@ -36,7 +36,7 @@ const hasRecordId = ref<boolean | null>(null)
 const recordListErr = ref<string | null>(null)
 
 // 标题：显示“应用名 + 版本号”
-const appVersion = 'v1.0'
+const appVersion = 'v2.0'
 const titleText = computed(() => `${t('app.title')}${appVersion}`)
 let unbindSelection: (() => void) | null = null
 let unbindRecordModify: (() => void) | null = null
