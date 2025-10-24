@@ -257,11 +257,38 @@ async function loadCellContent() {
   }
 }
 
-// 复制代码
+// 复制代码（兼容飞书 WebView：先尝试 Clipboard API，失败则回退 execCommand）
 async function copyCode() {
+  const text = cellContent.value || ''
+  if (!text) { message.error(t('viewer.copyFailed')); return }
+  // 方式一：现代异步剪贴板
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    try {
+      await navigator.clipboard.writeText(text)
+      message.success(t('viewer.copied'))
+      return
+    } catch (e) {
+      // fallthrough to legacy
+      console.warn('Clipboard API failed, fallback to execCommand', e)
+    }
+  }
+  // 方式二：旧版回退（大多 WebView 仍支持）
   try {
-    await navigator.clipboard.writeText(cellContent.value)
-    message.success(t('viewer.copied'))
+    const ta = document.createElement('textarea')
+    ta.value = text
+    ta.setAttribute('readonly', '')
+    ta.style.position = 'fixed'
+    ta.style.top = '0'
+    ta.style.left = '-9999px'
+    document.body.appendChild(ta)
+    ta.select()
+    const ok = document.execCommand('copy')
+    document.body.removeChild(ta)
+    if (ok) {
+      message.success(t('viewer.copied'))
+    } else {
+      message.error(t('viewer.copyFailed'))
+    }
   } catch (err) {
     message.error(t('viewer.copyFailed'))
     console.error(err)
