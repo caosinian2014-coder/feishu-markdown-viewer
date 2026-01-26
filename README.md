@@ -163,7 +163,7 @@ render(text)
 ### 当前配置（测试环境）
 - **插件名称**: Markdown Code Viewer / Markdown代码查看器
 - **插件描述**: 从多维表格单元格读取并显示Markdown格式的代码内容
-- **App ID**: cli_a8460dccb5bad01c（测试用，正式发布时需更换）
+- **App ID**: 请在 `.env` 中配置 `VITE_FEISHU_APP_ID`
 - **Markdown渲染**: markdown-it
 - **代码高亮**: highlight.js
 - **开发端口**: 5173
@@ -191,7 +191,7 @@ cat .env.example
 
 ### 1. 安装依赖
 ```bash
-cd /Users/cz/projects/feishu-bitable-markdown-plugin
+cd feishu-bitable-markdown-plugin
 pnpm install
 ```
 
@@ -204,7 +204,7 @@ pnpm dev
 ### 3. 在飞书多维表格中测试
 1. 打开飞书多维表格
 2. 进入插件管理
-3. 将插件访问地址更新为：`https://caosinian.top/feishu-bitable-markdown-plugin/?v=20251023-09`
+`https://<your-HTTPS-domain>/feishu-bitable-markdown-plugin/?v=<timestamp>`
 4. 保存后在多维表格中打开插件进行验证
 
 ### 4. 构建生产版本
@@ -225,22 +225,22 @@ pnpm build
 - 部署步骤（密码方式）：
   ```bash
   pnpm build
-  export SERVER_HOST="caosinian.top"
+export SERVER_HOST="<your-server-host>"
   export SERVER_USER="root"
-  export SERVER_NAME="caosinian.top"
+export SERVER_NAME="<your-HTTPS-domain>"
   export SSHPASS="{{SERVER_PASSWORD}}"   # 请以环境变量方式注入密码
   ./scripts/deploy.sh
   ```
 - 部署步骤（SSH 免密）：直接 rsync 到默认目录，然后按下方 Nginx 配置即可
   ```bash
   pnpm build
-  rsync -avz dist/ root@caosinian.top:/var/www/feishu-bitable-markdown-plugin/
+rsync -avz dist/ root@<your-server-host>:/var/www/feishu-bitable-markdown-plugin/
   ```
 - Nginx 示例（子路径部署）：
   ```nginx
   server {
     listen 80;
-    server_name caosinian.top;
+server_name <your-HTTPS-domain>;
     location /feishu-bitable-markdown-plugin/ {
       alias /var/www/feishu-bitable-markdown-plugin/;
       index index.html;

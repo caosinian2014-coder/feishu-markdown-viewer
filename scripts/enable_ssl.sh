@@ -19,7 +19,7 @@ DOMAIN=${DOMAIN:-}
 EMAIL=${EMAIL:-}
 
 if [[ -z "${SERVER_HOST}" || -z "${DOMAIN}" || -z "${EMAIL}" ]]; then
-  echo "Usage: SERVER_HOST=IP DOMAIN=your-domain.com EMAIL=you@example.com ./scripts/enable_ssl.sh" >&2
+  echo "Usage: SERVER_HOST=<your-server-host> DOMAIN=your-domain.com EMAIL=you@example.com ./scripts/enable_ssl.sh" >&2
   exit 1
 fi
 

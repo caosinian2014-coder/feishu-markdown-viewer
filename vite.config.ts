@@ -89,7 +89,7 @@ export default defineConfig(({ mode }) => ({
     },
   },
   server: {
-    host: '*******',
+host: process.env.VITE_DEV_HOST || 'localhost',
     port: 5173,
     https: {
       cert: fs.readFileSync('./localhost.pem'),
